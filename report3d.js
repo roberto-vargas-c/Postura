@@ -338,7 +338,7 @@ function sectionCard(g, rec, prev) {
     const [a, b] = g.keys.map((k) => rec.sections[k]);
     if (a && b) {
       const pct = ((a.girth - b.girth) / ((a.girth + b.girth) / 2)) * 100;
-      rows += `<tr><th></th><td class="lr-h">Left</td><td class="lr-h">Right</td></tr>`;
+      rows += `<tr><td></td><th scope="col" class="lr-h">Left</th><th scope="col" class="lr-h">Right</th></tr>`;
       rows += `<tr><th>Girth</th><td>${r1(cm(a.girth))}${d(g.keys[0], (x) => x.girth)}</td><td>${r1(cm(b.girth))}${d(g.keys[1], (x) => x.girth)}</td></tr>`;
       rows += `<tr><th>Width × depth</th><td>${r1(cm(a.width))} × ${r1(cm(a.depth))}</td><td>${r1(cm(b.width))} × ${r1(cm(b.depth))}</td></tr>`;
       rows += `<tr><th>Height</th><td>${r1(cm(a.y))}</td><td>${r1(cm(b.y))}</td></tr>`;
