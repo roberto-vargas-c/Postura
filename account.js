@@ -30,6 +30,8 @@ export async function init() {
   fb = window.firebase;
   fb.initializeApp(FIREBASE_CONFIG);
   auth = fb.auth(); db = fb.firestore();
+  // Keep unsent scans on the device across reloads, so a scan saved offline still reaches the account.
+  try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch { /* private mode or unsupported */ }
   auth.onAuthStateChanged((u) => listeners.forEach((f) => f(u)));
   return true;
 }

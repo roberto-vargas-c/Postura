@@ -276,8 +276,9 @@ export class Viewer {
 // ---------- Report HTML ----------
 const STATUS_LABEL = { good: 'Typical', mild: 'Slight', notable: 'Notable', none: 'Not measured' };
 
-function scoreWord(s) {
+function scoreWord(s, notable = 0) {
   if (s == null) return '';
+  if (notable > 0 && s >= 85) s = 84; // a notable region rules out the top headline
   return s >= 85 ? 'Well aligned' : s >= 70 ? 'Mostly aligned' : s >= 55 ? 'Some asymmetry' : 'Marked asymmetry';
 }
 
@@ -394,7 +395,7 @@ export function report3dHtml(rec, report, prev, opts = {}) {
   <header class="r-head">
     <div class="r-title">
       <p class="eyebrow">3D alignment report</p>
-      <h2>${scoreWord(report.overall)}</h2>
+      <h2>${scoreWord(report.overall, counts.notable)}</h2>
       <p class="r-meta">${fmtDate(rec.date)}${rec.source === 'video' ? ' · video scan' : ''} · height ${r1(cm(rec.givenHeight || rec.height))} cm${prev ? ` · compared with ${fmtDate(prev.date)}` : ''}</p>
       <ul class="r-counts">
         <li><b class="dot good"></b>${counts.good} typical</li>
