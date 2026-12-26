@@ -276,8 +276,9 @@ export class Viewer {
 // ---------- Report HTML ----------
 const STATUS_LABEL = { good: 'Typical', mild: 'Slight', notable: 'Notable', none: 'Not measured' };
 
-function scoreWord(s) {
+function scoreWord(s, notable = 0) {
   if (s == null) return '';
+  if (notable > 0 && s >= 85) s = 84; // a notable region rules out the top headline
   return s >= 85 ? 'Well aligned' : s >= 70 ? 'Mostly aligned' : s >= 55 ? 'Some asymmetry' : 'Marked asymmetry';
 }
 
@@ -337,7 +338,7 @@ function sectionCard(g, rec, prev) {
     const [a, b] = g.keys.map((k) => rec.sections[k]);
     if (a && b) {
       const pct = ((a.girth - b.girth) / ((a.girth + b.girth) / 2)) * 100;
-      rows += `<tr><th></th><td class="lr-h">Left</td><td class="lr-h">Right</td></tr>`;
+      rows += `<tr><td></td><th scope="col" class="lr-h">Left</th><th scope="col" class="lr-h">Right</th></tr>`;
       rows += `<tr><th>Girth</th><td>${r1(cm(a.girth))}${d(g.keys[0], (x) => x.girth)}</td><td>${r1(cm(b.girth))}${d(g.keys[1], (x) => x.girth)}</td></tr>`;
       rows += `<tr><th>Width × depth</th><td>${r1(cm(a.width))} × ${r1(cm(a.depth))}</td><td>${r1(cm(b.width))} × ${r1(cm(b.depth))}</td></tr>`;
       rows += `<tr><th>Height</th><td>${r1(cm(a.y))}</td><td>${r1(cm(b.y))}</td></tr>`;
@@ -353,18 +354,22 @@ function sectionCard(g, rec, prev) {
 }
 
 function measurementsTable(rec, prev) {
+  const f1 = (v) => (Number.isFinite(v) ? r1(v).toFixed(1) : '–');
+  const hasPrev = !!prev?.sections;
   const row = (name, k) => {
     const s = rec.sections[k]; if (!s) return '';
     const p = prev?.sections?.[k];
     const dv = p ? r1(cm(s.girth - p.girth)) : null;
-    return `<tr><th>${esc(name)}</th><td>${r1(cm(s.girth))}</td><td>${r1(cm(s.width))}</td><td>${r1(cm(s.depth))}</td><td>${dv == null ? '–' : `${dv > 0 ? '+' : ''}${dv}`}</td></tr>`;
+    const chg = !hasPrev ? '' : `<td>${dv == null ? '–' : `${dv > 0 ? '+' : ''}${dv.toFixed(1)}`}</td>`;
+    return `<tr><th scope="row">${esc(name)}</th><td>${f1(cm(s.girth))}</td><td>${f1(cm(s.width))}</td><td>${f1(cm(s.depth))}</td>${chg}</tr>`;
   };
   return `<div class="tab-wrap"><table class="meas">
-    <thead><tr><th>Section</th><th>Girth</th><th>Width</th><th>Depth</th><th>Change</th></tr></thead>
+    <caption class="sr-only">Body measurements by section, in centimetres</caption>
+    <thead><tr><th scope="col">Section</th><th scope="col">Girth</th><th scope="col">Width</th><th scope="col">Depth</th>${hasPrev ? '<th scope="col" title="Girth change since your previous 3D scan">Change</th>' : ''}</tr></thead>
     <tbody>${Object.entries(SECTION_NAMES).map(([k, n]) => row(n, k)).join('')}</tbody>
   </table></div>
-  <p class="muted small">All values in cm. Girth is the tape-measure length around the section (convex hull), width and depth are the section's extent.
-  Height ${r1(cm(rec.height))} cm${rec.com?.volume ? ` · body volume ${r1(rec.com.volume * 1000)} litres` : ''}.</p>`;
+  <p class="muted small">All values in cm. Girth is the tape-measure length around the section (convex hull), width and depth are the section's extent.${hasPrev ? ' Change is the girth difference from your previous 3D scan.' : ''}
+  Height ${f1(cm(rec.height))} cm${rec.com?.volume ? ` · body volume ${f1(rec.com.volume * 1000)} litres` : ''}.</p>`;
 }
 
 function fmtDate(iso) {
@@ -390,7 +395,7 @@ export function report3dHtml(rec, report, prev, opts = {}) {
   <header class="r-head">
     <div class="r-title">
       <p class="eyebrow">3D alignment report</p>
-      <h2>${scoreWord(report.overall)}</h2>
+      <h2>${scoreWord(report.overall, counts.notable)}</h2>
       <p class="r-meta">${fmtDate(rec.date)}${rec.source === 'video' ? ' · video scan' : ''} · height ${r1(cm(rec.givenHeight || rec.height))} cm${prev ? ` · compared with ${fmtDate(prev.date)}` : ''}</p>
       <ul class="r-counts">
         <li><b class="dot good"></b>${counts.good} typical</li>

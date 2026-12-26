@@ -107,15 +107,41 @@ function toast(msg) {
 }
 
 // ---------- Home ----------
+// Height in cm from a field. Accepts cm (175) or metres (1.75); anything else is null.
+const HEIGHT_KEY = 'postura-height-cm';
+function readHeightCm(el) {
+  let h = parseFloat(String(el.value).replace(',', '.'));
+  if (h >= 1 && h <= 2.3) h *= 100;
+  return h >= 100 && h <= 230 ? Math.round(h * 10) / 10 : null;
+}
+function rememberHeight(h) { if (h) { try { localStorage.setItem(HEIGHT_KEY, String(h)); } catch {} } }
+function initHeightFields() {
+  let saved = null;
+  try { saved = parseFloat(localStorage.getItem(HEIGHT_KEY)); } catch {}
+  for (const id of ['#height', '#vs-height']) {
+    const el = $(id); if (!el) continue;
+    if (saved >= 100 && saved <= 230 && !el.value) el.value = saved;
+    el.addEventListener('change', () => {
+      const raw = el.value.trim(); const h = readHeightCm(el);
+      el.setAttribute('aria-invalid', raw && !h ? 'true' : 'false');
+      if (raw && !h) toast('Height must be between 100 and 230 cm (or 1.00 to 2.30 m).');
+      else if (h) { el.value = h; rememberHeight(h); }
+    });
+  }
+}
+
 function initHome() {
+  initHeightFields();
   const agree = $('#agree');
   const start = $('#start');
   const sync = () => { start.disabled = !agree.checked; $('#start3d').disabled = !agree.checked; $('#import3d-open').disabled = !agree.checked; };
   agree.addEventListener('change', sync);
+  // Ticking the box means a scan is coming: start fetching the pose model now, so it is ready sooner.
+  agree.addEventListener('change', () => { if (agree.checked) getLandmarker().catch(() => {}); });
   sync();
   start.addEventListener('click', () => {
-    const h = parseFloat($('#height').value);
-    state.heightCm = h >= 100 && h <= 230 ? h : null;
+    state.heightCm = readHeightCm($('#height'));
+    rememberHeight(state.heightCm);
     state.captures = {};
     state.step = 0;
     show('prep');
@@ -342,6 +368,10 @@ function shortIssue(issue, view) {
   if (/turned/.test(issue)) return view === 'front' ? 'Face the camera' : 'Turn your back to the camera';
   if (/90°/.test(issue)) return 'Turn sideways';
   if (/hard to see/.test(issue)) return 'Joints hard to see, improve the light';
+  if (/very top edge/.test(issue)) return 'Leave space above your head';
+  if (/very bottom edge/.test(issue)) return 'Leave space below your feet';
+  if (/wide apart/.test(issue)) return 'Feet hip-width apart';
+  if (/arms hang/.test(issue)) return 'Arms relaxed by your sides';
   return issue;
 }
 
@@ -529,8 +559,10 @@ function fmtDate(iso) {
   catch { return iso; }
 }
 
-function scoreWord(s) {
+function scoreWord(s, notable = 0) {
   if (s == null) return '';
+  // A region well outside the typical range rules out the top headline, whatever the average.
+  if (notable > 0 && s >= 85) s = 84;
   return s >= 85 ? 'Well aligned' : s >= 70 ? 'Mostly aligned' : s >= 55 ? 'Some asymmetry' : 'Marked asymmetry';
 }
 
@@ -539,7 +571,7 @@ function gauge(score) {
   return `<svg class="gauge" viewBox="0 0 100 100" role="img" aria-label="Overall alignment score ${score} out of 100">
     <circle cx="50" cy="50" r="${r}" class="g-track"/>
     <circle cx="50" cy="50" r="${r}" class="g-fill" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>
-    <text x="50" y="50" class="g-num">${score ?? '–'}</text><text x="50" y="66" class="g-sub">of 100</text></svg>`;
+    <text x="50" y="50" class="g-num">${score ?? '–'}</text><text x="50" y="70" class="g-sub">of 100</text></svg>`;
 }
 
 const VIEW_TAG = { front: 'Front', back: 'Back', side: 'Side', frontback: 'Front + back', est3d: '3D estimate' };
@@ -580,7 +612,7 @@ async function renderReport(scan, report, prev, isExample) {
   <header class="r-head">
     <div class="r-title">
       <p class="eyebrow">Alignment report</p>
-      <h2>${scoreWord(report.overall)}</h2>
+      <h2>${scoreWord(report.overall, counts.notable)}</h2>
       <p class="r-meta">${fmtDate(scan.date)}${scan.heightCm ? ` · height ${scan.heightCm} cm` : ' · no height given, distances shown as % of height'}</p>
       <ul class="r-counts">
         <li><b class="dot good"></b>${counts.good} typical</li>
@@ -591,6 +623,12 @@ async function renderReport(scan, report, prev, isExample) {
     </div>
     ${gauge(report.overall)}
   </header>
+  <details class="howto">
+    <summary>How to read this report</summary>
+    <p><b>Score.</b> Each region scores 0 to 100, and the overall score averages them. 85 and above reads as well aligned, 70 to 84 mostly aligned, 55 to 69 some asymmetry, below 55 marked asymmetry.</p>
+    <p><b>Typical, slight, notable.</b> Typical means the measurement is inside the range most people show. Slight is a small difference that is common and worth watching over time. Notable is a larger difference; it is not a diagnosis, but it is worth a second scan and, if it comes with pain, a chat with a clinician.</p>
+    <p><b>Comparing scans.</b> Differences of a degree or two between scans are within the noise of phone photos. Look for changes that hold over several scans taken the same way.</p>
+  </details>
   <p class="disclaimer"><strong>Not a medical device.</strong> Postura is for general wellness and education. It does not diagnose, treat or prevent any condition. Measurements from phone photos are approximate, and clothing, camera angle and how you stand on the day can shift them by several degrees. If you have pain, numbness, or a concern about your posture, see a physiotherapist or doctor.</p>
 
   <section class="regions">
@@ -809,8 +847,8 @@ async function show3dExample() {
 // ---------- Video scan ----------
 let scanVideoMod = null;
 function openVideoScan() {
-  const h = parseFloat($('#height').value);
-  if (h >= 100 && h <= 230 && !$('#vs-height').value) $('#vs-height').value = h;
+  const h = readHeightCm($('#height'));
+  if (h && !$('#vs-height').value) $('#vs-height').value = h;
   show('videoscan');
   getLandmarker().catch(() => {});
   load3dModules().catch(() => {});
@@ -820,8 +858,9 @@ function openVideoScan() {
 const STEPS_VIDEO = ['Reading video frames', 'Finding you in each frame', 'Working out how you turned', 'Building your 3D body', 'Placing you on the grid', 'Cutting sections', 'Building the report'];
 
 function videoHeightM() {
-  const h = parseFloat($('#vs-height').value);
-  return h >= 100 && h <= 230 ? h / 100 : null;
+  const h = readHeightCm($('#vs-height'));
+  rememberHeight(h);
+  return h ? h / 100 : null;
 }
 
 // frames: optional pre-extracted frames (used by tests); otherwise read from the video file.
@@ -944,7 +983,9 @@ const acctUser = () => (acct ? acct.user() : null);
 
 function syncUp(rec) {
   if (!acctUser()) return;
-  acct.pushScan(rec).catch(() => toast('Saved on this phone. It will sync to your account next time you sign in.'));
+  acct.pushScan(rec)
+    .then((ok) => { if (!ok && !rec.example) toast('Saved on this phone. This scan is too large to sync to your account.'); })
+    .catch(() => toast('Saved on this phone. It will sync to your account when you are back online.'));
 }
 
 function storeList(list) {
@@ -967,9 +1008,11 @@ async function syncAll() {
     const merged = local.concat(cloud.filter((s) => !ids.has(String(s.id))));
     storeList(merged);
     const up = local.filter((s) => !cloudIds.has(String(s.id)) && !s.example);
-    for (const s of up) await acct.pushScan(s);
+    let synced = cloud.length, tooBig = 0;
+    for (const s of up) { if (await acct.pushScan(s)) synced++; else tooBig++; }
     renderHistory();
-    if (msg) msg.textContent = `Up to date: ${merged.length} scan${merged.length === 1 ? '' : 's'} in your account.`;
+    if (msg) msg.textContent = `Up to date: ${synced} scan${synced === 1 ? '' : 's'} in your account.`
+      + (tooBig ? ` ${tooBig} ${tooBig === 1 ? 'is' : 'are'} too large to sync and stay${tooBig === 1 ? 's' : ''} on this phone only.` : '');
   } catch (e) {
     console.error(e);
     if (msg) { msg.classList.add('err'); msg.textContent = 'Could not sync right now. Your scans are still saved on this phone.'; }
@@ -1009,6 +1052,8 @@ async function initAccount() {
   $$('.seg-mode button').forEach((x) => x.addEventListener('click', () => setMode(x.dataset.mode)));
   try { await acct.init(); } catch (e) { console.error(e); b.hidden = true; acct = null; return; }
   acct.onChange((u) => { showAccountState(u); if (u) syncAll(); else renderHistory(); });
+  // Scans saved while offline go up as soon as the connection is back.
+  addEventListener('online', () => { if (acctUser()) syncAll(); });
   $('#acct-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = $('#acct-email').value.trim(), pass = $('#acct-pass').value;
