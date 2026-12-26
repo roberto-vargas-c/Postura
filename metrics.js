@@ -194,12 +194,16 @@ export function sagittalMetrics(p, heightCm) {
   const cm = (px) => (heightCm ? (px / H) * heightCm : null);
   const pct = (px) => (px / H) * 100;
 
-  const earMid = mid(p[LM.lEar], p[LM.rEar]);
-  const facing = Math.sign(p[LM.nose].x - earMid.x) || 1; // +1 = facing image-right
-
   const vis = (ids) => ids.reduce((s, i) => s + p[i].v, 0);
   const leftNear = vis([LM.lEar, LM.lShoulder, LM.lHip, LM.lKnee, LM.lAnkle]) >=
     vis([LM.rEar, LM.rShoulder, LM.rHip, LM.rKnee, LM.rAnkle]);
+  // Facing direction: two cues vote, nose ahead of the ear and toes ahead of the heel (both on the near side).
+  // The foot cue keeps the direction right when the head is turned or the far ear is badly placed.
+  const nearEar = leftNear ? p[LM.lEar] : p[LM.rEar];
+  const nearHeel = leftNear ? p[LM.lHeel] : p[LM.rHeel];
+  const nearToe = leftNear ? p[LM.lFoot] : p[LM.rFoot];
+  const vote = (p[LM.nose].x - nearEar.x) / H + (nearToe.x - nearHeel.x) / H;
+  const facing = Math.sign(vote) || 1; // +1 = facing image-right
   const E = leftNear ? p[LM.lEar] : p[LM.rEar];
   const S = leftNear ? p[LM.lShoulder] : p[LM.rShoulder];
   const Hp = leftNear ? p[LM.lHip] : p[LM.rHip];

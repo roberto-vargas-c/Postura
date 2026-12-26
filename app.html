@@ -55,7 +55,8 @@ button, .btn { font: inherit; cursor: pointer; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 20px; display: grid; gap: 14px; }
 
 /* Top bar */
-.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.top > * { min-width: 0; }
 #brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-family: var(--f-display); font-weight: 400; font-size: 1.5rem; color: var(--brand); }
 .mark { width: 30px; height: 30px; flex: none; }
 #steps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0; font-family: var(--f-mono); font-size: .72rem; color: var(--muted); }
@@ -63,6 +64,7 @@ button, .btn { font: inherit; cursor: pointer; }
 #steps li.done { color: var(--accent); border-color: var(--accent); }
 #steps li.current { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 @media (max-width: 480px) { #steps li:not(.current) { display: none; } }
+@media (max-width: 640px) { #steps { order: 3; flex-basis: 100%; } }
 
 /* Home */
 .hero { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; padding-block: 18px 4px; }
@@ -76,6 +78,7 @@ button, .btn { font: inherit; cursor: pointer; }
 .field { display: grid; gap: 6px; }
 .field label { font-weight: 700; }
 .field input { font: inherit; padding: 12px 14px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); width: 100%; max-width: 220px; }
+.field input[aria-invalid="true"] { border-color: var(--notable); }
 .field small { color: var(--muted); }
 
 /* Prep */
@@ -182,6 +185,7 @@ button, .btn { font: inherit; cursor: pointer; }
 .mode h4 { margin: 0; font-family: var(--f-display); font-size: 1.1rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .mode .row { align-items: center; }
 .small { font-size: .85rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Import 3D */
 .scan-steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 10px; }
@@ -254,6 +258,7 @@ button, .btn { font: inherit; cursor: pointer; }
 .meas th:first-child { text-align: left; }
 .meas thead th { font-family: var(--f-mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 500; }
 .meas td { font-family: var(--f-mono); font-size: .85rem; }
+@media (max-width: 480px) { .meas th, .meas td { padding: 8px 7px; } .meas td { font-size: .8rem; } .meas thead th { font-size: .66rem; letter-spacing: .03em; } }
 .meas tbody tr:last-child th, .meas tbody tr:last-child td { border-bottom: 0; }
 
 .report-export { padding-block: 24px; }
@@ -370,7 +375,7 @@ body.focus .tabs { display: none; }
         <p class="muted">Each region gets a score, the angles behind it, and a picture showing what was measured. Photos are analysed on your device and never uploaded.</p>
         <div class="field">
           <label for="height">Your height in cm (optional)</label>
-          <input id="height" type="number" inputmode="decimal" min="100" max="230" placeholder="e.g. 175">
+          <input id="height" type="number" inputmode="decimal" min="1" max="230" step="any" placeholder="e.g. 175">
           <small>Lets the report show differences in centimetres instead of % of height.</small>
         </div>
         <label class="agree" for="agree">
@@ -497,7 +502,7 @@ body.focus .tabs { display: none; }
         <li><b>Record and turn</b><span>Start facing the camera. Turn slowly on the spot, all the way round once, in 20 to 30 seconds, keeping the A-pose. Stop when you face the camera again.</span></li>
       </ol>
       <label class="field">Your height (cm), needed for real measurements
-        <input id="vs-height" type="number" inputmode="decimal" min="100" max="230" placeholder="e.g. 175">
+        <input id="vs-height" type="number" inputmode="decimal" min="1" max="230" step="any" placeholder="e.g. 175">
       </label>
       <div class="row">
         <label class="btn primary" for="vs-record" id="vs-record-label">Record video<input id="vs-record" type="file" accept="video/*" capture="user" hidden></label>
@@ -626,6 +631,6 @@ body.focus .tabs { display: none; }
   <ol id="i-steps" hidden></ol>
   <div class="ibtns"><button class="btn" type="button" id="i-later">Not now</button><button class="btn primary" type="button" id="i-go" hidden>Add to home screen</button></div>
 </div>
-<div id="toast" hidden role="status"></div>
+<div id="toast" hidden role="status" aria-live="polite"></div>
 <div id="flash" hidden></div>
 <script type="module" src="app.js"></script>

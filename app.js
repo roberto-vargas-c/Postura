@@ -107,15 +107,39 @@ function toast(msg) {
 }
 
 // ---------- Home ----------
+// Height in cm from a field. Accepts cm (175) or metres (1.75); anything else is null.
+const HEIGHT_KEY = 'postura-height-cm';
+function readHeightCm(el) {
+  let h = parseFloat(String(el.value).replace(',', '.'));
+  if (h >= 1 && h <= 2.3) h *= 100;
+  return h >= 100 && h <= 230 ? Math.round(h * 10) / 10 : null;
+}
+function rememberHeight(h) { if (h) { try { localStorage.setItem(HEIGHT_KEY, String(h)); } catch {} } }
+function initHeightFields() {
+  let saved = null;
+  try { saved = parseFloat(localStorage.getItem(HEIGHT_KEY)); } catch {}
+  for (const id of ['#height', '#vs-height']) {
+    const el = $(id); if (!el) continue;
+    if (saved >= 100 && saved <= 230 && !el.value) el.value = saved;
+    el.addEventListener('change', () => {
+      const raw = el.value.trim(); const h = readHeightCm(el);
+      el.setAttribute('aria-invalid', raw && !h ? 'true' : 'false');
+      if (raw && !h) toast('Height must be between 100 and 230 cm (or 1.00 to 2.30 m).');
+      else if (h) { el.value = h; rememberHeight(h); }
+    });
+  }
+}
+
 function initHome() {
+  initHeightFields();
   const agree = $('#agree');
   const start = $('#start');
   const sync = () => { start.disabled = !agree.checked; $('#start3d').disabled = !agree.checked; $('#import3d-open').disabled = !agree.checked; };
   agree.addEventListener('change', sync);
   sync();
   start.addEventListener('click', () => {
-    const h = parseFloat($('#height').value);
-    state.heightCm = h >= 100 && h <= 230 ? h : null;
+    state.heightCm = readHeightCm($('#height'));
+    rememberHeight(state.heightCm);
     state.captures = {};
     state.step = 0;
     show('prep');
@@ -809,8 +833,8 @@ async function show3dExample() {
 // ---------- Video scan ----------
 let scanVideoMod = null;
 function openVideoScan() {
-  const h = parseFloat($('#height').value);
-  if (h >= 100 && h <= 230 && !$('#vs-height').value) $('#vs-height').value = h;
+  const h = readHeightCm($('#height'));
+  if (h && !$('#vs-height').value) $('#vs-height').value = h;
   show('videoscan');
   getLandmarker().catch(() => {});
   load3dModules().catch(() => {});
@@ -820,8 +844,9 @@ function openVideoScan() {
 const STEPS_VIDEO = ['Reading video frames', 'Finding you in each frame', 'Working out how you turned', 'Building your 3D body', 'Placing you on the grid', 'Cutting sections', 'Building the report'];
 
 function videoHeightM() {
-  const h = parseFloat($('#vs-height').value);
-  return h >= 100 && h <= 230 ? h / 100 : null;
+  const h = readHeightCm($('#vs-height'));
+  rememberHeight(h);
+  return h ? h / 100 : null;
 }
 
 // frames: optional pre-extracted frames (used by tests); otherwise read from the video file.

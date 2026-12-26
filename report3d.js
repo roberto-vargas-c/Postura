@@ -353,18 +353,22 @@ function sectionCard(g, rec, prev) {
 }
 
 function measurementsTable(rec, prev) {
+  const f1 = (v) => (Number.isFinite(v) ? r1(v).toFixed(1) : '–');
+  const hasPrev = !!prev?.sections;
   const row = (name, k) => {
     const s = rec.sections[k]; if (!s) return '';
     const p = prev?.sections?.[k];
     const dv = p ? r1(cm(s.girth - p.girth)) : null;
-    return `<tr><th>${esc(name)}</th><td>${r1(cm(s.girth))}</td><td>${r1(cm(s.width))}</td><td>${r1(cm(s.depth))}</td><td>${dv == null ? '–' : `${dv > 0 ? '+' : ''}${dv}`}</td></tr>`;
+    const chg = !hasPrev ? '' : `<td>${dv == null ? '–' : `${dv > 0 ? '+' : ''}${dv.toFixed(1)}`}</td>`;
+    return `<tr><th scope="row">${esc(name)}</th><td>${f1(cm(s.girth))}</td><td>${f1(cm(s.width))}</td><td>${f1(cm(s.depth))}</td>${chg}</tr>`;
   };
   return `<div class="tab-wrap"><table class="meas">
-    <thead><tr><th>Section</th><th>Girth</th><th>Width</th><th>Depth</th><th>Change</th></tr></thead>
+    <caption class="sr-only">Body measurements by section, in centimetres</caption>
+    <thead><tr><th scope="col">Section</th><th scope="col">Girth</th><th scope="col">Width</th><th scope="col">Depth</th>${hasPrev ? '<th scope="col" title="Girth change since your previous 3D scan">Change</th>' : ''}</tr></thead>
     <tbody>${Object.entries(SECTION_NAMES).map(([k, n]) => row(n, k)).join('')}</tbody>
   </table></div>
-  <p class="muted small">All values in cm. Girth is the tape-measure length around the section (convex hull), width and depth are the section's extent.
-  Height ${r1(cm(rec.height))} cm${rec.com?.volume ? ` · body volume ${r1(rec.com.volume * 1000)} litres` : ''}.</p>`;
+  <p class="muted small">All values in cm. Girth is the tape-measure length around the section (convex hull), width and depth are the section's extent.${hasPrev ? ' Change is the girth difference from your previous 3D scan.' : ''}
+  Height ${f1(cm(rec.height))} cm${rec.com?.volume ? ` · body volume ${f1(rec.com.volume * 1000)} litres` : ''}.</p>`;
 }
 
 function fmtDate(iso) {
