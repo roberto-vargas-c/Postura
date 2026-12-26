@@ -36,6 +36,7 @@ Firebase > Authentication > Settings > Authorized domains.
 ## Run locally
     sh build.sh                    # writes index.html from app.html
     python3 -m http.server 8000   # then open http://localhost:8000
+Tests for the alignment maths: `node --test test/*.test.mjs` (Node 18 or later, no install).
 Live camera guidance needs https or localhost. On a phone, host it over https
 (e.g. GitHub Pages, Netlify) to get the live camera; otherwise "Take photo" works everywhere.
 
