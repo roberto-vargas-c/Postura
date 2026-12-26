@@ -134,8 +134,17 @@ function initHome() {
   initHeightFields();
   const agree = $('#agree');
   const start = $('#start');
-  const sync = () => { start.disabled = !agree.checked; $('#start3d').disabled = !agree.checked; $('#import3d-open').disabled = !agree.checked; };
-  agree.addEventListener('change', sync);
+  const AGREE_KEY = 'postura.agreed';
+  try { if (localStorage.getItem(AGREE_KEY) === '1') agree.checked = true; } catch {}
+  const sync = () => {
+    start.disabled = !agree.checked; $('#start3d').disabled = !agree.checked; $('#import3d-open').disabled = !agree.checked;
+    $('#lock-hint').hidden = agree.checked;
+  };
+  agree.addEventListener('change', () => {
+    sync();
+    try { if (agree.checked) localStorage.setItem(AGREE_KEY, '1'); else localStorage.removeItem(AGREE_KEY); } catch {}
+    if (agree.checked) buzz(15);
+  });
   // Ticking the box means a scan is coming: start fetching the pose model now, so it is ready sooner.
   agree.addEventListener('change', () => { if (agree.checked) getLandmarker().catch(() => {}); });
   sync();
@@ -238,7 +247,10 @@ function renderReview() {
   };
   img.src = p.image;
   const box = $('#review-issues');
+  const old = $('#cap-review .sticker'); if (old) old.parentNode.removeChild(old);
   if (p.check.ok) {
+    $('#cap-review').insertAdjacentHTML('afterbegin', `<span class="sticker">${['Nice shot!', 'Looking sharp!', 'Nailed it!'][VIEWS.indexOf(p.view) % 3]}</span>`);
+    buzz(20);
     box.className = 'issues ok';
     box.innerHTML = '<p><strong>Looks good.</strong> All the joints we need are visible.</p>';
   } else {
@@ -335,7 +347,7 @@ function loopLive() {
       if (lms) drawSkeleton(ctx, toPixels(lms, canvas.width, canvas.height), canvas.width, chk.ok ? 'ok' : 'warn');
       if (chk.ok) {
         const moving = L.prev && lms ? avgMove(L.prev, lms) > 0.006 : true;
-        if (moving) { L.okSince = 0; L.countdownStart = 0; msg = 'Hold still'; }
+        if (moving) { L.okSince = 0; L.countdownStart = 0; L.shown = 0; msg = 'Hold still'; }
         else {
           if (!L.okSince) L.okSince = performance.now();
           if (performance.now() - L.okSince > 700 && !L.countdownStart) L.countdownStart = performance.now();
@@ -343,16 +355,19 @@ function loopLive() {
             const left = 3 - Math.floor((performance.now() - L.countdownStart) / 1000);
             if (left <= 0) { captureLive(); return; }
             msg = `Hold still… ${left}`; tone = 'ok';
+            if (L.shown !== left) { L.shown = left; const c = $('#live-count'); c.textContent = left; c.classList.remove('go'); void c.offsetWidth; c.classList.add('go'); buzz(15); }
           } else msg = 'Good, hold still';
         }
       } else {
-        L.okSince = 0; L.countdownStart = 0;
+        L.okSince = 0; L.countdownStart = 0; L.shown = 0;
         msg = shortIssue(chk.issues[0], L.view);
       }
       if (lms) L.prev = lms;
       const pill = $('#live-status');
       pill.textContent = msg;
       pill.dataset.tone = tone;
+      $('#live-stage').dataset.tone = tone;
+      if (tone !== 'ok') $('#live-count').textContent = '';
       speak(msg.replace(/…\s*\d$/, '').replace(/\d$/, ''));
     }
     L.raf = requestAnimationFrame(tick);
@@ -386,7 +401,9 @@ async function captureLive() {
   const canvas = imageToCanvas(video, 1600);
   const view = state.live.view;
   stopLive();
+  $('#live-count').textContent = '';
   flash();
+  buzz(40);
   setBusy(true, 'Finding your joints…');
   try { await analyzeCanvas(canvas, view); }
   catch (e) { toast(modelError(e)); }
@@ -521,7 +538,7 @@ async function finishScan() {
     if (c) scan.captures[v] = { landmarks: c.landmarks, world: c.world, w: c.w, h: c.h, image: c.image };
   }
   const prev = loadHistory().find((s) => s.type !== '3d') || null;
-  await renderReport(scan, report, prev, false);
+  await renderReport(scan, report, prev, false, true);
   saveScan(scan);
   show('report');
 }
@@ -591,7 +608,7 @@ function metricRow(m) {
   </li>`;
 }
 
-async function renderReport(scan, report, prev, isExample) {
+async function renderReport(scan, report, prev, isExample, fresh = false) {
   const imgs = {};
   for (const v of VIEWS) if (scan.captures[v]) imgs[v] = await annotatedImage(scan.captures[v], v, report);
   const prevMap = prev ? Object.fromEntries(prev.regions.map((r) => [r.id, r.score])) : {};
@@ -661,6 +678,7 @@ async function renderReport(scan, report, prev, isExample) {
     </ul>
   </section>`;
   $('#report-body').innerHTML = html;
+  revealReport($('#report-body'), { best: fresh && isBest(scan, 'photo'), celebrate: fresh || isExample });
   $('#report').dataset.scanId = scan.id;
   state.lastReport = { scan, report, html };
   $('#save-report').hidden = false;
@@ -671,7 +689,11 @@ async function saveReport() {
   const r = state.lastReport;
   if (!r) return;
   const css = $('#app-style').textContent;
-  let html = r.html;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = r.html;
+  decorateReport(tpl.content);
+  const holder = document.createElement('div'); holder.append(tpl.content);
+  let html = holder.innerHTML;
   if (r.is3d && state.viewer) {
     const shot = state.viewer.snapshot();
     html = html.replace(/<div class="v3d-stage" id="v3d-stage"><\/div>[\s\S]*?<\/div>\s*<\/div>/, `<img class="v3d-shot" src="${shot}" alt="3D view of the scan on the posture grid">`);
@@ -724,15 +746,69 @@ async function saveScan(scan) {
   renderHistory();  syncUp(copy);
 }
 
+// True when this scan beats every earlier scan of the same kind (and there is at least one).
+function isBest(scan, kind) {
+  const same = loadHistory().filter((s) => (kind === '3d') === (s.type === '3d') && s.id !== scan.id && !s.example && s.overall != null);
+  return same.length > 0 && scan.overall != null && scan.overall > Math.max(...same.map((s) => s.overall));
+}
+
+const kindLabel = (s) => (s.type === '3d' ? (s.source === 'video' ? '3D video scan' : '3D scan') : 'Photo scan');
+
+function renderWelcome(list) {
+  const box = $('#welcome'); if (!box) return;
+  const real = list.filter((s) => !s.example);
+  if (!real.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const last = real[0];
+  const sameKind = real.filter((s) => (s.type === '3d') === (last.type === '3d'));
+  const d = sameKind[1] && last.overall != null && sameKind[1].overall != null ? last.overall - sameKind[1].overall : null;
+  const days = Math.max(0, Math.round((Date.now() - new Date(last.date).getTime()) / 864e5));
+  const when = days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+  const line = d == null ? `Your last ${kindLabel(last).toLowerCase()} was ${when}.`
+    : Math.abs(d) < 2 ? `Steady as you go: about the same as the scan before. Last scan ${when}.`
+    : d > 0 ? `Up ${d} points on the scan before. Last scan ${when}.` : `Down ${-d} points on the scan before. Last scan ${when}.`;
+  box.className = 'welcome';
+  box.innerHTML = `${miniRing(last.overall, worst(last.regions))}
+    <div><h3>Welcome back!</h3><p>${line}</p></div>
+    ${sparkline(sameKind.slice(0, 10).reverse().map((s) => s.overall))}
+    <div class="row"><button class="btn" type="button" id="wb-open">See last report</button><button class="link" type="button" id="wb-all">All my scans</button></div>`;
+  box.hidden = false;
+  $('#wb-open').addEventListener('click', () => openSaved(last.id));
+  $('#wb-all').addEventListener('click', () => goSection('scans'));
+}
+
 function renderHistory() {
   const list = loadHistory();
   const box = $('#history');
-  if (!list.length) { box.innerHTML = `<p class="muted">${acctUser() ? 'Your scan results sync to your account.' : 'Your scans are kept on this device only.'} After your first scan you will see them here and can compare them over time.</p>`; return; }
-  box.innerHTML = `<ul class="hist">${list.map((s) => `
-    <li><button class="hist-item" data-id="${s.id}">
+  renderWelcome(list);
+  if (!list.length) {
+    box.innerHTML = `<div class="panel empty">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="var(--sun-soft)"/><g fill="none" stroke="var(--brand)" stroke-width="8" stroke-linecap="round"><path d="M60 54v26M60 60l-16 14M60 60l16 14M60 80l-9 26M60 80l9 26"/></g><circle cx="60" cy="38" r="13" fill="var(--brand)"/><circle cx="55" cy="37" r="2" fill="var(--sun)"/><circle cx="65" cy="37" r="2" fill="var(--sun)"/><path d="M90 24l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="var(--accent)"/></svg>
+      <h3>No scans yet</h3>
+      <p class="muted">${acctUser() ? 'Your scan results sync to your account.' : 'Your scans are kept on this device only.'} After your first scan you will see them here, with your trend over time.</p>
+      <button class="btn hot" type="button" id="empty-go">Do my first scan</button></div>`;
+    $('#empty-go').addEventListener('click', () => goSection('scan'));
+    return;
+  }
+  const real = list.filter((s) => !s.example && s.overall != null);
+  const photo = real.filter((s) => s.type !== '3d');
+  const trendSet = photo.length >= 2 ? photo : real.filter((s) => s.type === '3d');
+  const best = real.length ? Math.max(...real.map((s) => s.overall)) : '–';
+  const change = trendSet.length >= 2 ? trendSet[0].overall - trendSet[trendSet.length - 1].overall : null;
+  box.innerHTML = `
+    <div class="panel">
+      <div class="stats">
+        <div class="stat"><b>${list.length}</b><span>scan${list.length === 1 ? '' : 's'}</span></div>
+        <div class="stat"><b>${best}</b><span>best score</span></div>
+        <div class="stat"><b>${change == null ? '–' : `${change > 0 ? '+' : ''}${change}`}</b><span>since first</span></div>
+      </div>
+      ${trendSet.length >= 2 ? `<div><p class="small muted" style="font-weight:700">Overall score, ${trendSet === photo ? 'photo' : '3D'} scans</p>${sparkline(trendSet.slice(0, 12).reverse().map((s) => s.overall))}</div>` : ''}
+      <p class="small muted">${acctUser() ? 'Synced to your account.' : 'Kept on this device only.'}</p>
+    </div>
+    <ul class="hist">${list.map((s, i) => `
+    <li style="--i:${i}"><button class="hist-item" data-id="${s.id}">
       <span class="h-score ${worst(s.regions)}">${s.overall ?? '–'}</span>
-      <span class="h-text"><strong>${scoreWord(s.overall)}</strong><span>${s.type === '3d' ? (s.source === 'video' ? '3D video scan' : '3D scan') : 'Photo scan'} · ${fmtDate(s.date)}</span></span>
-      <span class="h-bars">${REGIONS.map((r) => { const x = s.regions.find((q) => q.id === r.id); return `<i class="${x?.status || 'none'}" title="${r.name}: ${x?.score ?? '–'}"></i>`; }).join('')}</span>
+      <span class="h-text"><strong>${scoreWord(s.overall)}</strong><span>${kindLabel(s)} · ${fmtDate(s.date)}</span></span>
+      <span class="h-bars">${REGIONS.map((r) => { const x = s.regions.find((q) => q.id === r.id); return `<i class="${x?.status || 'none'}" style="height:${x?.score != null ? Math.max(8, Math.round((x.score / 100) * 28)) : 8}px" title="${r.name}: ${x?.score ?? '–'}"></i>`; }).join('')}</span>
     </button></li>`).join('')}</ul>
     <button class="link" id="clear-history">Delete saved scans</button>`;
   $$('.hist-item', box).forEach((b) => b.addEventListener('click', () => openSaved(Number(b.dataset.id))));
@@ -764,6 +840,7 @@ function open3dImport() {
 }
 
 function setProgress(steps, current) {
+  const m = $('#p3d-meter'); if (m) m.style.width = `${Math.round(((current + 0.5) / steps.length) * 100)}%`;
   $('#p3d').innerHTML = steps.map((s, i) => `<li class="${i < current ? 'done' : i === current ? 'now' : ''}">${s}</li>`).join('');
 }
 
@@ -772,6 +849,8 @@ const STEPS_3D = ['Reading the mesh', 'Finding which way you face', 'Placing you
 async function handleMesh(file, opts = {}) {
   if (!file) return;
   show('processing3d');
+  $('#processing3d h2').textContent = opts.example ? 'Building the sample body' : 'Reading your 3D scan';
+  startFacts();
   setProgress(STEPS_3D, 0);
   $('#p3d-file').textContent = opts.label || file.name;
   try {
@@ -814,6 +893,7 @@ function show3dReport(rec, report, prev, object, isExample) {
   const body = $('#report3d-body');
   body.innerHTML = html;
   show('report3d');
+  revealReport(body, { best: !!object && !isExample && isBest(rec, '3d'), celebrate: !!object });
   if (object) {
     state.viewer = new report3dMod.Viewer($('#v3d-stage'), object, rec);
     report3dMod.wireViewer(body, state.viewer);
@@ -869,6 +949,8 @@ async function handleVideo(file, opts = {}) {
   const heightM = opts.heightM || videoHeightM();
   if (!heightM) { toast('Enter your height first, so Postura can measure in centimetres.'); $('#vs-height').focus(); return; }
   show('processing3d');
+  $('#processing3d h2').textContent = 'Building your 3D body';
+  startFacts();
   setProgress(STEPS_VIDEO, 0);
   $('#p3d-file').textContent = opts.label || (file && file.name) || 'Turn-around video';
   const t0 = performance.now();
@@ -1085,6 +1167,139 @@ async function initAccount() {
     catch (err) { m.classList.add('err'); m.textContent = acct.friendlyError(err); }
     delete d.dataset.armed; d.textContent = 'Delete account';
   });
+}
+
+// ---------- Playful touches: icons, score reveal, confetti, trends ----------
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch {} };
+const ico = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const REGION_ICON = {
+  head: ico('<circle cx="12" cy="8" r="4.5"/><path d="M10 12.5v3M14 12.5v3M6 20c1.2-2.6 3.4-4 6-4s4.8 1.4 6 4"/>'),
+  shoulders: ico('<circle cx="12" cy="5.5" r="2.5"/><path d="M3.5 14c1-3 4-4.5 8.5-4.5s7.5 1.5 8.5 4.5"/><path d="M3 18h18" stroke-dasharray="2 2.5"/>'),
+  torso: ico('<path d="M12 3c-2 3 2 5 0 8s2 5 0 8"/><circle cx="12" cy="5" r="1.2" fill="currentColor"/><circle cx="12" cy="11" r="1.2" fill="currentColor"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/><path d="M7 7h2M15 7h2M7 14h2M15 14h2"/>'),
+  hips: ico('<path d="M4 8c2 0 3 2 3 4.5S9 18 12 18s5-3 5-5.5S18 8 20 8"/><path d="M4 8h16"/><circle cx="8" cy="14" r="1.2" fill="currentColor"/><circle cx="16" cy="14" r="1.2" fill="currentColor"/>'),
+  knees: ico('<path d="M9 3l1.5 8L8 21M15 3l-1.5 8L16 21"/><circle cx="10.5" cy="11" r="1.8"/><circle cx="13.5" cy="11" r="1.8"/>'),
+  ankles: ico('<path d="M8 3v11l-3 4.5c-.6 1 0 2.5 1.5 2.5H18c1 0 1.5-1 .8-1.8L14 14V3"/><path d="M3 21h18" stroke-dasharray="2 2.5"/>'),
+};
+const NAME_TO_REGION = Object.fromEntries(REGIONS.map((r) => [r.name.toLowerCase(), r.id]));
+
+function band(score, notable) {
+  if (score == null) return 'mild';
+  if (notable > 0 && score >= 85) score = 84;
+  return score >= 85 ? 'good' : score >= 55 ? 'mild' : 'notable';
+}
+function cheer(counts) {
+  if (!counts.notable && !counts.mild) return 'Everything lines up in the typical range. Nicely stacked!';
+  if (!counts.notable) return `Nicely stacked overall, with ${counts.mild === 1 ? 'one small thing' : `${counts.mild} small things`} to keep an eye on.`;
+  return `${counts.notable === 1 ? 'One region stands' : `${counts.notable} regions stand`} out. Useful to know, and not a verdict.`;
+}
+
+// Adds icons, colours and a friendly line to a rendered report (photo or 3D). Works on the live page and on the saved copy.
+function decorateReport(root, opts = {}) {
+  const counts = { good: 0, mild: 0, notable: 0 };
+  $$('.region', root).forEach((el, i) => {
+    el.style.setProperty('--i', i);
+    const st = ['good', 'mild', 'notable'].find((c) => el.classList.contains(c));
+    if (st) counts[st]++;
+    const h = $('header h3', el);
+    if (h && !$('.rg-ico', h)) {
+      const id = NAME_TO_REGION[h.textContent.trim().toLowerCase()];
+      if (id) h.insertAdjacentHTML('afterbegin', `<span class="rg-ico">${REGION_ICON[id]}</span>`);
+    }
+  });
+  const head = $('.r-head', root);
+  if (!head) return null;
+  const num = $('.g-num', head);
+  const score = num ? parseInt(num.textContent, 10) : NaN;
+  head.classList.add(`b-${band(Number.isFinite(score) ? score : null, counts.notable)}`);
+  const h2 = $('h2', head);
+  if (h2 && !$('.r-cheer', head)) h2.insertAdjacentHTML('afterend', `<p class="r-cheer">${cheer(counts)}</p>`);
+  if (opts.best && !$('.sticker', head)) head.insertAdjacentHTML('beforeend', '<span class="sticker" style="top:12px;right:12px">New best!</span>');
+  return { score, counts, head };
+}
+
+function countUp(el, to, ms = 1300, delay = 200) {
+  if (!el || !Number.isFinite(to) || reduceMotion()) return;
+  const t0 = performance.now() + delay;
+  el.textContent = '0';
+  const step = (t) => {
+    const k = Math.min(1, Math.max(0, (t - t0) / ms));
+    el.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3))));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function revealReport(root, opts) {
+  const d = decorateReport(root, opts);
+  if (!d) return;
+  countUp($('.g-num', d.head), d.score);
+  $$('.region', root).forEach((el, i) => { const n = $('.r-score .num', el); if (n) countUp(n, parseInt(n.textContent, 10), 900, 400 + i * 70); });
+  const great = band(d.score, d.counts.notable) === 'good';
+  if (!opts.celebrate) return;
+  if (great || opts.best) { setTimeout(() => confetti(), 900); buzz([30, 60, 30]); }
+  else buzz(30);
+}
+
+function confetti() {
+  if (reduceMotion()) return;
+  const cv = $('#confetti'); if (!cv) return;
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.hidden = false; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+  const cols = ['--accent', '--sun', '--mint', '--lilac', '--sky', '--peach'].map(cssVar);
+  const P = Array.from({ length: 140 }, (_, i) => ({
+    x: innerWidth / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.32,
+    vx: (Math.random() - 0.5) * 13, vy: -6 - Math.random() * 10, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.35,
+    w: 6 + Math.random() * 6, h: 9 + Math.random() * 8, c: cols[i % cols.length], round: Math.random() < 0.3,
+  }));
+  const t0 = performance.now();
+  const tick = (t) => {
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of P) {
+      p.vy += 0.32; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+      if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.w / 2, 0, 7); ctx.fill(); } else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)) + 2);
+      ctx.restore();
+    }
+    if (t - t0 < 3200) requestAnimationFrame(tick); else { ctx.clearRect(0, 0, innerWidth, innerHeight); cv.hidden = true; }
+  };
+  requestAnimationFrame(tick);
+}
+
+// Small score trend line, oldest on the left.
+function sparkline(scores, w = 300, h = 54) {
+  const s = scores.filter((v) => v != null);
+  if (s.length < 2) return '';
+  const lo = Math.min(...s) - 5, hi = Math.max(...s) + 5, pad = 6;
+  const X = (i) => pad + (i * (w - 2 * pad)) / (s.length - 1), Y = (v) => h - pad - ((v - lo) / (hi - lo || 1)) * (h - 2 * pad);
+  const pts = s.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Overall score over your last ${s.length} scans: ${s.join(', ')}">
+    <path class="sp-area" d="M${pts[0]} L${pts.join(' L')} L${X(s.length - 1)},${h} L${X(0)},${h} Z"/>
+    <polyline class="sp-line" points="${pts.join(' ')}" vector-effect="non-scaling-stroke"/>
+    ${s.map((v, i) => `<circle class="${i === s.length - 1 ? 'sp-last' : 'sp-dot'}" cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${i === s.length - 1 ? 5 : 3.5}" vector-effect="non-scaling-stroke"/>`).join('')}
+  </svg>`;
+}
+
+function miniRing(score, status) {
+  const r = 30, c = 2 * Math.PI * r, f = Math.max(0, Math.min(100, score ?? 0)) / 100;
+  return `<svg class="wb-ring gauge" viewBox="0 0 74 74" aria-hidden="true"><circle cx="37" cy="37" r="${r}" class="g-track" style="stroke-width:8"/><circle cx="37" cy="37" r="${r}" class="g-fill" style="stroke-width:8;--gc:var(--${status === 'notable' ? 'notable' : status === 'mild' ? 'mild' : 'good'})" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 37 37)"/><text x="37" y="38" class="g-num" style="font-size:22px">${score ?? '–'}</text></svg>`;
+}
+
+const FACTS = [
+  'Your head weighs about <b>5 kg</b>, roughly a bowling ball, balanced on top of your neck.',
+  'Almost everyone has <b>one shoulder a little higher</b> than the other. Small differences are normal.',
+  'Your spine has <b>three gentle curves</b>. They work like a spring when you walk.',
+  'Posture changes over the day. <b>Scanning at the same time</b> makes your scans easier to compare.',
+  'Each scan here runs <b>on your phone</b>. Nothing about your body is uploaded.',
+  'Standing on one leg more than the other shows up in your <b>hips and knees</b>.',
+];
+let factTimer = null;
+function startFacts() {
+  const el = $('#p3d-fact'); if (!el) return;
+  let i = Math.floor(Math.random() * FACTS.length);
+  const put = () => { el.innerHTML = `Did you know? ${FACTS[i++ % FACTS.length]}`; el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); };
+  put(); clearInterval(factTimer); factTimer = setInterval(() => { if ($('#processing3d').hidden) clearInterval(factTimer); else put(); }, 5000);
 }
 
 // ---------- Wire up ----------

@@ -162,7 +162,7 @@ export class Viewer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
     const scene = (this.scene = new THREE.Scene());
-    scene.background = new THREE.Color(0x1e2621);
+    scene.background = new THREE.Color(0x142520);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x46523f, 1.5));
     const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(1.5, 3, 2.5); scene.add(d);
     const d2 = new THREE.DirectionalLight(0xe7ebe3, 0.6); d2.position.set(-2, 1.5, -2); scene.add(d2);
@@ -287,7 +287,7 @@ function gauge(score) {
   return `<svg class="gauge" viewBox="0 0 100 100" role="img" aria-label="Overall alignment score ${score} out of 100">
     <circle cx="50" cy="50" r="${r}" class="g-track"/>
     <circle cx="50" cy="50" r="${r}" class="g-fill" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>
-    <text x="50" y="50" class="g-num">${score ?? '–'}</text><text x="50" y="66" class="g-sub">of 100</text></svg>`;
+    <text x="50" y="50" class="g-num">${score ?? '–'}</text><text x="50" y="70" class="g-sub">of 100</text></svg>`;
 }
 
 function metricRow(m, prevVal) {

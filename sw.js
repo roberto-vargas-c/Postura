@@ -1,7 +1,7 @@
 // Postura service worker: keeps the app usable offline.
 // The pose model, wasm and libraries are large and never change for a given path, so they are served from the cache first.
 // Everything else goes to the network first and falls back to the cache.
-const CACHE = 'postura-v2';
+const CACHE = 'postura-v3';
 // The app shell is cached at install, so the app opens offline even on the first visit after install.
 const SHELL = ['./', 'index.html', 'app.js', 'metrics.js', 'example.js', 'metrics3d.js', 'report3d.js', 'scan3d.js',
   'scanvideo.js', 'mannequin.js', 'account.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/favicon.svg', 'icons/icon-192.png'];
