@@ -4,7 +4,7 @@
 
 export const LM = {
   nose: 0, lEye: 2, rEye: 5, lEar: 7, rEar: 8,
-  lShoulder: 11, rShoulder: 12, lHip: 23, rHip: 24,
+  lShoulder: 11, rShoulder: 12, lWrist: 15, rWrist: 16, lHip: 23, rHip: 24,
   lKnee: 25, rKnee: 26, lAnkle: 27, rAnkle: 28,
   lHeel: 29, rHeel: 30, lFoot: 31, rFoot: 32,
 };
@@ -340,6 +340,15 @@ export function checkPose(landmarks, view) {
   const top = Math.min(landmarks[LM.nose].y, landmarks[LM.lEye].y, landmarks[LM.rEye].y);
   const bottom = Math.max(landmarks[LM.lHeel].y, landmarks[LM.rHeel].y);
   if (bottom - top < 0.45) issues.push('You look small in the frame. Move a little closer so your body fills most of the height.');
+  if (top < 0.04) issues.push('Your head is at the very top edge. Tilt the phone down slightly or step back so there is space above your head.');
+  if (bottom > 0.985) issues.push('Your feet are at the very bottom edge. Step back a little so there is floor below your feet.');
+  if (view !== 'side') {
+    const hipW = Math.abs(landmarks[LM.lHip].x - landmarks[LM.rHip].x);
+    const feetW = Math.abs(landmarks[LM.lAnkle].x - landmarks[LM.rAnkle].x);
+    if (hipW > 0 && feetW > hipW * 1.8) issues.push('Your feet are wide apart. Stand with feet about hip-width apart for comparable results.');
+    const shY = Math.min(landmarks[LM.lShoulder].y, landmarks[LM.rShoulder].y);
+    if (Math.min(landmarks[LM.lWrist].y, landmarks[LM.rWrist].y) < shY) issues.push('Let your arms hang relaxed by your sides.');
+  }
   if (view !== 'side') {
     const low = need.filter((i) => (landmarks[i].visibility ?? 1) < 0.5);
     if (low.length > 2) issues.push('Some joints are hard to see. Wear fitted clothing and stand against a plain background.');

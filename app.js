@@ -368,6 +368,10 @@ function shortIssue(issue, view) {
   if (/turned/.test(issue)) return view === 'front' ? 'Face the camera' : 'Turn your back to the camera';
   if (/90°/.test(issue)) return 'Turn sideways';
   if (/hard to see/.test(issue)) return 'Joints hard to see, improve the light';
+  if (/very top edge/.test(issue)) return 'Leave space above your head';
+  if (/very bottom edge/.test(issue)) return 'Leave space below your feet';
+  if (/wide apart/.test(issue)) return 'Feet hip-width apart';
+  if (/arms hang/.test(issue)) return 'Arms relaxed by your sides';
   return issue;
 }
 
