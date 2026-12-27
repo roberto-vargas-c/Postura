@@ -34,7 +34,7 @@ read, write and delete only their own scans. Accounts switch off inside an ifram
 Firebase > Authentication > Settings > Authorized domains.
 
 ## Design
-Warm cream paper, deep green ink, coral, sunshine and mint, with Bricolage Grotesque headings. Buttons sink in
+Warm cream paper, deep green ink, coral and one sunny highlight, with Bricolage Grotesque headings. Buttons sink in
 when pressed, screens rise into place, the report score counts up and well-aligned or best-ever scans get confetti.
 Returning visitors see a welcome back card with their trend; My scans shows totals and a score trend line.
 All motion stops under "reduce motion", and Android phones get short vibrations on capture and on the score reveal.

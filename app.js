@@ -782,7 +782,7 @@ function renderHistory() {
   renderWelcome(list);
   if (!list.length) {
     box.innerHTML = `<div class="panel empty">
-      <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="var(--sun-soft)"/><g fill="none" stroke="var(--brand)" stroke-width="8" stroke-linecap="round"><path d="M60 54v26M60 60l-16 14M60 60l16 14M60 80l-9 26M60 80l9 26"/></g><circle cx="60" cy="38" r="13" fill="var(--brand)"/><circle cx="55" cy="37" r="2" fill="var(--sun)"/><circle cx="65" cy="37" r="2" fill="var(--sun)"/><path d="M90 24l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="var(--accent)"/></svg>
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="var(--sun-soft)"/><g fill="none" stroke="var(--brand)" stroke-width="8" stroke-linecap="round"><path d="M60 54v26M60 60l-16 14M60 60l16 14M60 80l-9 26M60 80l9 26"/></g><circle cx="60" cy="38" r="13" fill="var(--brand)"/><path d="M90 24l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="var(--accent)"/></svg>
       <h3>No scans yet</h3>
       <p class="muted">${acctUser() ? 'Your scan results sync to your account.' : 'Your scans are kept on this device only.'} After your first scan you will see them here, with your trend over time.</p>
       <button class="btn hot" type="button" id="empty-go">Do my first scan</button></div>`;
@@ -1247,7 +1247,7 @@ function confetti() {
   const dpr = Math.min(2, devicePixelRatio || 1);
   cv.hidden = false; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
-  const cols = ['--accent', '--sun', '--mint', '--lilac', '--sky', '--peach'].map(cssVar);
+  const cols = ['--accent', '--sun', '--good', '--brand'].map(cssVar);
   const P = Array.from({ length: 140 }, (_, i) => ({
     x: innerWidth / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.32,
     vx: (Math.random() - 0.5) * 13, vy: -6 - Math.random() * 10, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.35,
