@@ -91,7 +91,7 @@ function show(id) {
     li.classList.toggle('done', i < stepIdx);
     li.classList.toggle('current', i === stepIdx);
   });
-  $('#steps').hidden = !['prep', 'capture', 'analyzing', 'report'].includes(id);
+  $('#steps').hidden = !['prep', 'capture', 'analyzing'].includes(id);
   const section = id === 'account' ? 'none' : id === 'scans' ? 'scans' : (id === 'report' || id === 'report3d') ? 'report' : 'scan';
   $$('#tabs .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.go === section)));
   document.body.classList.toggle('focus', ['capture', 'analyzing', 'processing3d'].includes(id));
@@ -130,34 +130,38 @@ function initHeightFields() {
   }
 }
 
+// The wellness notice is shown once, the first time someone starts a scan, and remembered after that.
+const AGREE_KEY = 'postura.agreed';
+function agreed() { try { return localStorage.getItem(AGREE_KEY) === '1'; } catch { return false; } }
+function withConsent(go) {
+  return () => {
+    if (agreed()) { go(); return; }
+    getLandmarker().catch(() => {}); // a scan is coming: start fetching the pose model now
+    const sheet = $('#consent'), bg = $('#consent-bg'), opener = document.activeElement;
+    const close = () => { sheet.hidden = true; bg.hidden = true; ok.onclick = no.onclick = bg.onclick = null; removeEventListener('keydown', esc); opener?.focus?.(); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const ok = $('#c-ok'), no = $('#c-no');
+    ok.onclick = () => { try { localStorage.setItem(AGREE_KEY, '1'); } catch {} close(); go(); };
+    no.onclick = close; bg.onclick = close;
+    addEventListener('keydown', esc);
+    sheet.hidden = false; bg.hidden = false; ok.focus();
+  };
+}
+
 function initHome() {
   initHeightFields();
-  const agree = $('#agree');
-  const start = $('#start');
-  const AGREE_KEY = 'postura.agreed';
-  try { if (localStorage.getItem(AGREE_KEY) === '1') agree.checked = true; } catch {}
-  const sync = () => {
-    start.disabled = !agree.checked; $('#start3d').disabled = !agree.checked; $('#import3d-open').disabled = !agree.checked;
-    $('#lock-hint').hidden = agree.checked;
-  };
-  agree.addEventListener('change', () => {
-    sync();
-    try { if (agree.checked) localStorage.setItem(AGREE_KEY, '1'); else localStorage.removeItem(AGREE_KEY); } catch {}
-    if (agree.checked) buzz(15);
-  });
-  // Ticking the box means a scan is coming: start fetching the pose model now, so it is ready sooner.
-  agree.addEventListener('change', () => { if (agree.checked) getLandmarker().catch(() => {}); });
-  sync();
-  start.addEventListener('click', () => {
-    state.heightCm = readHeightCm($('#height'));
-    rememberHeight(state.heightCm);
+  $('#start').addEventListener('click', withConsent(() => {
     state.captures = {};
     state.step = 0;
     show('prep');
     getLandmarker().catch(() => {}); // start downloading the model while they read
-  });
+  }));
   $('#example').addEventListener('click', showExample);
-  $('#prep-go').addEventListener('click', () => openCapture(0));
+  $('#prep-go').addEventListener('click', () => {
+    state.heightCm = readHeightCm($('#height'));
+    rememberHeight(state.heightCm);
+    openCapture(0);
+  });
   $('#prep-back').addEventListener('click', () => show('home'));
   renderHistory();
 }
@@ -247,10 +251,7 @@ function renderReview() {
   };
   img.src = p.image;
   const box = $('#review-issues');
-  const old = $('#cap-review .sticker'); if (old) old.parentNode.removeChild(old);
   if (p.check.ok) {
-    $('#cap-review').insertAdjacentHTML('afterbegin', `<span class="sticker">${['Nice shot!', 'Looking sharp!', 'Nailed it!'][VIEWS.indexOf(p.view) % 3]}</span>`);
-    buzz(20);
     box.className = 'issues ok';
     box.innerHTML = '<p><strong>Looks good.</strong> All the joints we need are visible.</p>';
   } else {
@@ -764,16 +765,15 @@ function renderWelcome(list) {
   const days = Math.max(0, Math.round((Date.now() - new Date(last.date).getTime()) / 864e5));
   const when = days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
   const line = d == null ? `Your last ${kindLabel(last).toLowerCase()} was ${when}.`
-    : Math.abs(d) < 2 ? `Steady as you go: about the same as the scan before. Last scan ${when}.`
+    : Math.abs(d) < 2 ? `About the same as the scan before. Last scan ${when}.`
     : d > 0 ? `Up ${d} points on the scan before. Last scan ${when}.` : `Down ${-d} points on the scan before. Last scan ${when}.`;
   box.className = 'welcome';
   box.innerHTML = `${miniRing(last.overall, worst(last.regions))}
-    <div><h3>Welcome back!</h3><p>${line}</p></div>
-    ${sparkline(sameKind.slice(0, 10).reverse().map((s) => s.overall))}
-    <div class="row"><button class="btn" type="button" id="wb-open">See last report</button><button class="link" type="button" id="wb-all">All my scans</button></div>`;
+    <div><h3>Your last scan</h3><p>${line}</p></div>
+    <button class="btn" type="button" id="wb-open">View</button>
+    ${sparkline(sameKind.slice(0, 10).reverse().map((s) => s.overall))}`;
   box.hidden = false;
   $('#wb-open').addEventListener('click', () => openSaved(last.id));
-  $('#wb-all').addEventListener('click', () => goSection('scans'));
 }
 
 function renderHistory() {
@@ -782,10 +782,10 @@ function renderHistory() {
   renderWelcome(list);
   if (!list.length) {
     box.innerHTML = `<div class="panel empty">
-      <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="var(--sun-soft)"/><g fill="none" stroke="var(--brand)" stroke-width="8" stroke-linecap="round"><path d="M60 54v26M60 60l-16 14M60 60l16 14M60 80l-9 26M60 80l9 26"/></g><circle cx="60" cy="38" r="13" fill="var(--brand)"/><path d="M90 24l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="var(--accent)"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
       <h3>No scans yet</h3>
-      <p class="muted">${acctUser() ? 'Your scan results sync to your account.' : 'Your scans are kept on this device only.'} After your first scan you will see them here, with your trend over time.</p>
-      <button class="btn hot" type="button" id="empty-go">Do my first scan</button></div>`;
+      <p class="muted">${acctUser() ? 'Your scan results sync to your account.' : 'Your scans are kept on this device only.'} Your scans and your trend over time appear here.</p>
+      <button class="btn primary" type="button" id="empty-go">Start a scan</button></div>`;
     $('#empty-go').addEventListener('click', () => goSection('scan'));
     return;
   }
@@ -801,7 +801,7 @@ function renderHistory() {
         <div class="stat"><b>${best}</b><span>best score</span></div>
         <div class="stat"><b>${change == null ? '–' : `${change > 0 ? '+' : ''}${change}`}</b><span>since first</span></div>
       </div>
-      ${trendSet.length >= 2 ? `<div><p class="small muted" style="font-weight:700">Overall score, ${trendSet === photo ? 'photo' : '3D'} scans</p>${sparkline(trendSet.slice(0, 12).reverse().map((s) => s.overall))}</div>` : ''}
+      ${trendSet.length >= 3 ? `<div><p class="small muted" style="font-weight:700">Overall score, ${trendSet === photo ? 'photo' : '3D'} scans</p>${sparkline(trendSet.slice(0, 12).reverse().map((s) => s.overall))}</div>` : ''}
       <p class="small muted">${acctUser() ? 'Synced to your account.' : 'Kept on this device only.'}</p>
     </div>
     <ul class="hist">${list.map((s, i) => `
@@ -1169,7 +1169,7 @@ async function initAccount() {
   });
 }
 
-// ---------- Playful touches: icons, score reveal, confetti, trends ----------
+// ---------- Report touches: icons, score reveal, trends ----------
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch {} };
 const ico = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -1189,9 +1189,10 @@ function band(score, notable) {
   return score >= 85 ? 'good' : score >= 55 ? 'mild' : 'notable';
 }
 function cheer(counts) {
-  if (!counts.notable && !counts.mild) return 'Everything lines up in the typical range. Nicely stacked!';
-  if (!counts.notable) return `Nicely stacked overall, with ${counts.mild === 1 ? 'one small thing' : `${counts.mild} small things`} to keep an eye on.`;
-  return `${counts.notable === 1 ? 'One region stands' : `${counts.notable} regions stand`} out. Useful to know, and not a verdict.`;
+  const n = (k) => (k === 1 ? 'One region shows' : `${k} regions show`);
+  if (!counts.notable && !counts.mild) return 'Every region is within the typical range.';
+  if (!counts.notable) return `Mostly within the typical range. ${n(counts.mild)} a slight difference.`;
+  return `${n(counts.notable)} a notable difference. A second scan on another day will confirm it.`;
 }
 
 // Adds icons, colours and a friendly line to a rendered report (photo or 3D). Works on the live page and on the saved copy.
@@ -1214,7 +1215,7 @@ function decorateReport(root, opts = {}) {
   head.classList.add(`b-${band(Number.isFinite(score) ? score : null, counts.notable)}`);
   const h2 = $('h2', head);
   if (h2 && !$('.r-cheer', head)) h2.insertAdjacentHTML('afterend', `<p class="r-cheer">${cheer(counts)}</p>`);
-  if (opts.best && !$('.sticker', head)) head.insertAdjacentHTML('beforeend', '<span class="sticker" style="top:12px;right:12px">New best!</span>');
+  if (opts.best && !$('.best', head)) $('.r-title', head)?.insertAdjacentHTML('afterbegin', '<span class="best">New best score</span>');
   return { score, counts, head };
 }
 
@@ -1234,43 +1235,13 @@ function revealReport(root, opts) {
   const d = decorateReport(root, opts);
   if (!d) return;
   countUp($('.g-num', d.head), d.score);
-  $$('.region', root).forEach((el, i) => { const n = $('.r-score .num', el); if (n) countUp(n, parseInt(n.textContent, 10), 900, 400 + i * 70); });
-  const great = band(d.score, d.counts.notable) === 'good';
-  if (!opts.celebrate) return;
-  if (great || opts.best) { setTimeout(() => confetti(), 900); buzz([30, 60, 30]); }
-  else buzz(30);
-}
-
-function confetti() {
-  if (reduceMotion()) return;
-  const cv = $('#confetti'); if (!cv) return;
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  cv.hidden = false; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
-  const cols = ['--accent', '--sun', '--good', '--brand'].map(cssVar);
-  const P = Array.from({ length: 140 }, (_, i) => ({
-    x: innerWidth / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.32,
-    vx: (Math.random() - 0.5) * 13, vy: -6 - Math.random() * 10, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.35,
-    w: 6 + Math.random() * 6, h: 9 + Math.random() * 8, c: cols[i % cols.length], round: Math.random() < 0.3,
-  }));
-  const t0 = performance.now();
-  const tick = (t) => {
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
-    for (const p of P) {
-      p.vy += 0.32; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
-      if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.w / 2, 0, 7); ctx.fill(); } else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)) + 2);
-      ctx.restore();
-    }
-    if (t - t0 < 3200) requestAnimationFrame(tick); else { ctx.clearRect(0, 0, innerWidth, innerHeight); cv.hidden = true; }
-  };
-  requestAnimationFrame(tick);
+  if (opts.celebrate) buzz(20);
 }
 
 // Small score trend line, oldest on the left.
 function sparkline(scores, w = 300, h = 54) {
   const s = scores.filter((v) => v != null);
-  if (s.length < 2) return '';
+  if (s.length < 3) return '';
   const lo = Math.min(...s) - 5, hi = Math.max(...s) + 5, pad = 6;
   const X = (i) => pad + (i * (w - 2 * pad)) / (s.length - 1), Y = (v) => h - pad - ((v - lo) / (hi - lo || 1)) * (h - 2 * pad);
   const pts = s.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
@@ -1287,7 +1258,7 @@ function miniRing(score, status) {
 }
 
 const FACTS = [
-  'Your head weighs about <b>5 kg</b>, roughly a bowling ball, balanced on top of your neck.',
+  'Your head weighs about <b>5 kg</b>. Small shifts forward add load on the neck.',
   'Almost everyone has <b>one shoulder a little higher</b> than the other. Small differences are normal.',
   'Your spine has <b>three gentle curves</b>. They work like a spring when you walk.',
   'Posture changes over the day. <b>Scanning at the same time</b> makes your scans easier to compare.',
@@ -1298,7 +1269,7 @@ let factTimer = null;
 function startFacts() {
   const el = $('#p3d-fact'); if (!el) return;
   let i = Math.floor(Math.random() * FACTS.length);
-  const put = () => { el.innerHTML = `Did you know? ${FACTS[i++ % FACTS.length]}`; el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); };
+  const put = () => { el.innerHTML = FACTS[i++ % FACTS.length]; el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); };
   put(); clearInterval(factTimer); factTimer = setInterval(() => { if ($('#processing3d').hidden) clearInterval(factTimer); else put(); }, 5000);
 }
 
@@ -1333,8 +1304,8 @@ function init() {
   $('#save-report').addEventListener('click', saveReport);
   $('#brand').addEventListener('click', (e) => { e.preventDefault(); stopLive(); show('home'); });
   $$('#tabs .tab').forEach((t) => t.addEventListener('click', () => goSection(t.dataset.go)));
-  $('#start3d').addEventListener('click', openVideoScan);
-  $('#import3d-open').addEventListener('click', open3dImport);
+  $('#start3d').addEventListener('click', withConsent(openVideoScan));
+  $('#import3d-open').addEventListener('click', withConsent(open3dImport));
   $('#vs-import').addEventListener('click', open3dImport);
   $('#videoscan-back').addEventListener('click', () => show('home'));
   $('#vs-record').addEventListener('change', (e) => { handleVideo(e.target.files[0]); e.target.value = ''; });
@@ -1346,7 +1317,7 @@ function init() {
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); handleMesh(e.dataTransfer.files[0]); });
-  $('#r3d-again').addEventListener('click', openVideoScan);
+  $('#r3d-again').addEventListener('click', withConsent(openVideoScan));
   $('#r3d-save').addEventListener('click', saveReport);
   $('#r3d-home').addEventListener('click', () => { renderHistory(); show('home'); });
   show('home');

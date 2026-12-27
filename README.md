@@ -34,10 +34,11 @@ read, write and delete only their own scans. Accounts switch off inside an ifram
 Firebase > Authentication > Settings > Authorized domains.
 
 ## Design
-Warm cream paper, deep green ink, coral and one sunny highlight, with Bricolage Grotesque headings. Buttons sink in
-when pressed, screens rise into place, the report score counts up and well-aligned or best-ever scans get confetti.
-Returning visitors see a welcome back card with their trend; My scans shows totals and a score trend line.
-All motion stops under "reduce motion", and Android phones get short vibrations on capture and on the score reveal.
+Quiet and focused: one green accent for actions, status colours only where a result is shown, white cards with
+thin lines and one type family (Figtree). Home leads with a single "Start photo scan"; the 3D scan, import and
+examples sit in a list below. The wellness notice appears once, when a scan first starts, and is remembered.
+Height is asked on the setup screen. Returning visitors see their last score at the top of home. Motion is limited
+to screen fades, the score ring and bars filling, and the live countdown, and stops under "reduce motion".
 
 ## Run locally
     sh build.sh                    # writes index.html from app.html
