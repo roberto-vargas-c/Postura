@@ -35,7 +35,7 @@ Firebase > Authentication > Settings > Authorized domains.
 
 ## Design
 Quiet and focused: one green accent for actions, status colours only where a result is shown, white cards with
-thin lines and one type family (Figtree). Home leads with a single "Start photo scan"; the 3D scan, import and
+thin lines, Figtree headings with Noto Sans body (the UI/UX skill's health-app pairing), 44 px touch targets and safe-area padding. Home leads with a single "Start photo scan"; the 3D scan, import and
 examples sit in a list below. The wellness notice appears once, when a scan first starts, and is remembered.
 Height is asked on the setup screen. Returning visitors see their last score at the top of home. Motion is limited
 to screen fades, the score ring and bars filling, and the live countdown, and stops under "reduce motion".

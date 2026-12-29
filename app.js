@@ -139,7 +139,10 @@ function withConsent(go) {
     getLandmarker().catch(() => {}); // a scan is coming: start fetching the pose model now
     const sheet = $('#consent'), bg = $('#consent-bg'), opener = document.activeElement;
     const close = () => { sheet.hidden = true; bg.hidden = true; ok.onclick = no.onclick = bg.onclick = null; removeEventListener('keydown', esc); opener?.focus?.(); };
-    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const esc = (e) => {
+      if (e.key === 'Escape') close();
+      if (e.key === 'Tab') { const f = [no, ok]; const i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+    };
     const ok = $('#c-ok'), no = $('#c-no');
     ok.onclick = () => { try { localStorage.setItem(AGREE_KEY, '1'); } catch {} close(); go(); };
     no.onclick = close; bg.onclick = close;
@@ -1274,13 +1277,22 @@ function startFacts() {
 }
 
 // ---------- Wire up ----------
+function initOffline() {
+  const b = $('#offline');
+  const sync = () => { b.hidden = navigator.onLine !== false; };
+  addEventListener('online', sync); addEventListener('offline', sync); sync();
+}
+
 function init() {
+  initOffline();
   initHome();
   initInstall();
   initTheme();
   initAccount();
   const canLive = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext;
   $('#live-btn').hidden = !canLive;
+  // One primary action per screen: the guided live camera when it is available, otherwise Take photo.
+  $('label[for="file-camera"]').classList.toggle('primary', !canLive);
   $('#live-btn').addEventListener('click', startLive);
   $('#file-camera').addEventListener('change', (e) => { handleFile(e.target.files[0]); e.target.value = ''; });
   $('#file-pick').addEventListener('change', (e) => { handleFile(e.target.files[0]); e.target.value = ''; });
