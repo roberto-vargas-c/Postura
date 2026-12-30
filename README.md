@@ -33,6 +33,13 @@ read, write and delete only their own scans. Accounts switch off inside an ifram
 (other than localhost), or when firebase-config.js is null. To allow a new web address, add it in
 Firebase > Authentication > Settings > Authorized domains.
 
+## Design
+Quiet and focused: one green accent for actions, status colours only where a result is shown, white cards with
+thin lines, Figtree headings with Noto Sans body (the UI/UX skill's health-app pairing), 44 px touch targets and safe-area padding. Home leads with a single "Start photo scan"; the 3D scan, import and
+examples sit in a list below. The wellness notice appears once, when a scan first starts, and is remembered.
+Height is asked on the setup screen. Returning visitors see their last score at the top of home. Motion is limited
+to screen fades, the score ring and bars filling, and the live countdown, and stops under "reduce motion".
+
 ## Run locally
     sh build.sh                    # writes index.html from app.html
     python3 -m http.server 8000   # then open http://localhost:8000
